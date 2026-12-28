@@ -1,0 +1,69 @@
+name: pi
+
+# Runs on the Raspberry Pi, outside the Proxmox host it watches. Nothing here
+# may depend on the homelab: containers use public DNS directly, so alerts
+# still go out when AdGuard is down.
+x-defaults: &defaults
+  restart: always
+  # Capped to limit SD card writes
+  logging:
+    driver: json-file
+    options:
+      max-size: 5m
+      max-file: "2"
+
+x-public-dns: &public-dns
+  - 1.1.1.1
+  - 9.9.9.9
+
+services:
+  gatus:
+    <<: *defaults
+    container_name: pi_gatus
+    image: twinproduction/gatus:v5.38.0
+    dns: *public-dns
+    env_file:
+      - .env
+    volumes:
+      - ./gatus:/config:ro
+      - gatus-data:/data
+    ports:
+      - "8080:8080"
+    mem_limit: 128m
+
+  beszel:
+    <<: *defaults
+    container_name: pi_beszel
+    image: henrygd/beszel:0.21.2
+    dns: *public-dns
+    environment:
+      APP_URL: http://${PI_IP}:8090
+    volumes:
+      - beszel-data:/beszel_data
+      - beszel-socket:/beszel_socket
+    ports:
+      - "8090:8090"
+    mem_limit: 256m
+
+  # Reports the Pi itself. Needs the hub's key, so it only starts once
+  # COMPOSE_PROFILES=agent is set in .env (see README).
+  beszel-agent:
+    <<: *defaults
+    container_name: pi_beszel_agent
+    image: henrygd/beszel-agent:0.21.2
+    profiles: [agent]
+    network_mode: host
+    environment:
+      LISTEN: /beszel_socket/beszel.sock
+      KEY: ${BESZEL_AGENT_KEY:-}
+    volumes:
+      - beszel-agent-data:/var/lib/beszel-agent
+      - beszel-socket:/beszel_socket
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 64m
+
+volumes:
+  gatus-data:
+  beszel-data:
+  beszel-socket:
+  beszel-agent-data:

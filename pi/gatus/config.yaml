@@ -1,0 +1,99 @@
+# Targets are IP addresses on purpose: *.home names resolve through AdGuard,
+# and one AdGuard outage would otherwise report every service as down.
+storage:
+  type: sqlite
+  path: /data/gatus.db
+
+alerting:
+  ntfy:
+    topic: "${NTFY_TOPIC}"
+    priority: 4
+    default-alert:
+      # Checks run every minute, so this is about 3 minutes of downtime
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+x-http: &http
+  group: services
+  interval: 60s
+  conditions:
+    - "[STATUS] == 200"
+  alerts:
+    - type: ntfy
+
+# borg-backup.sh stops Immich and FileBrowser at 03:00 for about 10 minutes
+x-backup-window: &backup-window
+  - start: "03:00"
+    duration: 30m
+    timezone: Asia/Tokyo
+
+endpoints:
+  - name: immich
+    <<: *http
+    url: "http://192.168.8.201:2283"
+    maintenance-windows: *backup-window
+
+  - name: filebrowser
+    <<: *http
+    url: "http://192.168.8.205:8080"
+    maintenance-windows: *backup-window
+
+  - name: adguard
+    <<: *http
+    url: "http://192.168.8.207:80"
+
+  - name: actualbudget
+    <<: *http
+    url: "http://192.168.8.209:5006"
+
+  - name: homeassistant
+    <<: *http
+    url: "http://192.168.8.211:80"
+
+  - name: proxmox
+    group: infrastructure
+    url: "icmp://192.168.8.61"
+    interval: 60s
+    conditions:
+      - "[CONNECTED] == true"
+    alerts:
+      - type: ntfy
+
+  - name: adguard-dns
+    group: infrastructure
+    url: "192.168.8.207"
+    interval: 60s
+    dns:
+      query-name: "photos.home"
+      query-type: "A"
+    conditions:
+      - "[DNS_RCODE] == NOERROR"
+      - "[BODY] == 192.168.8.201"
+    alerts:
+      - type: ntfy
+
+# Pushed by proxmox/borg-backup.sh. Silence for 26 hours also alerts, which
+# covers a backup that never ran.
+external-endpoints:
+  - name: borg
+    group: backups
+    token: "${GATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 26h
+    alerts:
+      - type: ntfy
+        description: "Backup failed or did not run. See /var/log/borg-backup.log on pve"
+        failure-threshold: 1
+        success-threshold: 1
+
+  - name: homeassistant-vm
+    group: backups
+    token: "${GATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 26h
+    alerts:
+      - type: ntfy
+        description: "VM dump failed or did not run. See the vzdump task log on pve"
+        failure-threshold: 1
+        success-threshold: 1
