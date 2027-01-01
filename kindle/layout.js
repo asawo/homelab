@@ -52,16 +52,31 @@
   ];
   const temperature = `{{ state_attr('${WEATHER}', 'temperature') | float(0) | round(0) | int }}°`;
 
+  // Time of the last successful fetch, with the date if that wasn't today
+  const updated =
+    `{% set t = state_attr('${WEATHER}', 'last_fetched') | as_datetime(none) %}` +
+    "{% if t %}{% set t = t | as_local %}Updated {{ t.strftime('%H:%M' if t.date() == now().date() else '%-d %b %H:%M') }}" +
+    "{% else %}Not updated{% endif %}";
+
   const widgets = [
     text("{{ now().strftime('%A %-d %B') }}", 48, 70, 1140, 100, 68, "regular"),
     text(AREA, 53, 165, 1140, 80, 48, "regular", { heading_style: "subtitle" }),
     ...widths.flatMap(({ range, tempX, iconX, size }) => {
-      const fits = {
+      const inRange = {
         condition: "numeric_state",
         entity: WEATHER,
         attribute: "temperature",
         ...range,
       };
+      // The renderer treats a numeric 0 as missing, so match zero as text
+      const isZero = {
+        ...isState(["0", "0.0", "-0.0"]),
+        attribute: "temperature",
+      };
+      const fits =
+        range.above < 0 && range.below > 0
+          ? { condition: "or", conditions: [inRange, isZero] }
+          : inRange;
       return [
         text(temperature, tempX, 295, 1236 - tempX, 400, size, "bold", {
           visibility: [fits],
@@ -104,19 +119,10 @@
       color: 119,
       fonts: { label: { size: 32 } },
     },
-    text(
-      "Updated {{ now().strftime('%H:%M') }}",
-      48,
-      1560,
-      1140,
-      56,
-      32,
-      "regular",
-      {
-        heading_style: "subtitle",
-        heading_align: "right",
-      },
-    ),
+    text(updated, 48, 1560, 1140, 56, 32, "regular", {
+      heading_style: "subtitle",
+      heading_align: "right",
+    }),
   ];
 
   await document
