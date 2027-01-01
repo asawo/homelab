@@ -41,7 +41,7 @@ endpoints:
 
   - name: adguard
     <<: *http
-    url: "http://192.168.8.207:80"
+    url: "http://192.168.8.1:3000"
 
   - name: actualbudget
     <<: *http
@@ -62,7 +62,7 @@ endpoints:
 
   - name: adguard-dns
     group: infrastructure
-    url: "192.168.8.207"
+    url: "192.168.8.1"
     interval: 60s
     dns:
       query-name: "photos.home"
