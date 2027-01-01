@@ -4,15 +4,15 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 
 ## Network
 
-| Host          | DNS             | Role                                      |
-| ------------- | --------------- | ----------------------------------------- |
-| pve           | pve.lan         | Proxmox hypervisor                        |
-| adguard       | adguard.home    | DNS + ad blocking (LXC 107)               |
-| monitoring    | monitoring.home | Metrics, logs, uptime, alerting (LXC 108) |
-| immich        | photos.home     | Photo management (LXC 101)                |
-| filebrowser   | nas.home        | File browser (LXC 105)                    |
-| actualbudget  | budget.home     | Personal finance / budgeting (LXC 109)    |
-| homeassistant | ha.home         | Home automation (VM 111)                  |
+| Host          | DNS             | Role                                       |
+| ------------- | --------------- | ------------------------------------------ |
+| pve           | pve.lan         | Proxmox hypervisor                         |
+| router        | router.home     | GL.iNet Flint 2: gateway, DNS, ad blocking |
+| monitoring    | monitoring.home | Metrics, logs, uptime, alerting (LXC 108)  |
+| immich        | photos.home     | Photo management (LXC 101)                 |
+| filebrowser   | nas.home        | File browser (LXC 105)                     |
+| actualbudget  | budget.home     | Personal finance / budgeting (LXC 109)     |
+| homeassistant | ha.home         | Home automation (VM 111)                   |
 
 ## Services
 
@@ -37,13 +37,28 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 - Serves `/mnt/storage/files` on port 8080
 - Journald forwarded to the central Loki via a native Grafana Alloy install (standalone binary + systemd unit, not Docker — see Monitoring section) (no app-level metrics support)
 
-### AdGuard Home (CT 107)
+### AdGuard Home (router)
 
-- Docker Compose, DNS on port 53 (tcp+udp) and web UI on port 3000
-- The tailnet's DNS resolver (Tailscale Global nameserver)
-- `adguard/conf/AdGuardHome.yaml` is gitignored (contains admin password hash) — recreated via the setup wizard on first run
-- cAdvisor + Alloy sidecars added for observability; DNS query/blocked/latency stats scraped by a dedicated exporter running centrally in `monitoring/` (AdGuard has no built-in Prometheus endpoint)
+- Runs on the GL.iNet Flint 2 (`192.168.8.1`), web UI at `http://router.home/adguardhome/`. GL.iNet starts AdGuard with `--glinet`, which accepts only a router admin session: sign in at `http://router.home` first. AdGuard's own login has no effect. Resolver for the whole LAN and, through the router's Tailscale IP, the tailnet's only Global nameserver
+- Turned on in the GL.iNet panel with **AdGuard Home Handle Client Requests**, which sends LAN queries straight to AdGuard on port 3053 so it sees real client IPs
+- Config is `/etc/AdGuardHome/config.yaml` on the router, not tracked here (contains the admin password hash). It survived a firmware upgrade, but recheck DNS after each one
+- The router joins the tailnet with key expiry disabled and no subnet routes or exit node. GL.iNet changes the router's local domain from `lan` to the tailnet name while Tailscale is on, so `pve.lan` works only because of an AdGuard rewrite
 - Upstream DNS: Cloudflare + Quad9 (unfiltered) + Google over DoH, `parallel` mode, AdGuard's own unfiltered DoH as `fallback_dns` — moved off plain UDP/single-provider (Cloudflare-only, `load_balance`) after diagnosing recurring 20s UDP timeouts stalling queries
+- `router.home` must be in the router's admin allowlist (`uci add_list oui-httpd.main.allowed_host='router.home'; uci commit oui-httpd`)
+- Rate limit is off, because AdGuard applies it per /24 and the whole LAN is one /24. The router's firewall keeps ports 53, 3000 and 3053 closed to the internet
+- No Grafana dashboard: `--glinet` also rejects the stats exporter's login, so use AdGuard's own UI for query stats. Logs are not shipped to Loki
+- CT 107 is the previous AdGuard host, kept as a rollback until it is retired
+
+GL.iNet redirects DNS to AdGuard only for LAN clients. Tailscale clients need this in `/etc/firewall.user` on the router:
+
+```sh
+for ipt in iptables ip6tables; do
+    for proto in udp tcp; do
+        $ipt -w 5 -t nat -C PREROUTING -i tailscale0 -p $proto --dport 53 -m addrtype --dst-type LOCAL -j REDIRECT --to-ports 3053 2>/dev/null || \
+            $ipt -w 5 -t nat -A PREROUTING -i tailscale0 -p $proto --dport 53 -m addrtype --dst-type LOCAL -j REDIRECT --to-ports 3053
+    done
+done
+```
 
 ### Actual Budget (CT 109)
 
@@ -83,7 +98,7 @@ Tap **Dashboard Off** before connecting the Kindle over USB. The dashboard edito
 
 ### Monitoring (CT 108)
 
-- Docker Compose: Prometheus, Grafana, Loki, Alertmanager, `prometheus-pve-exporter` (agentless host + per-CT metrics via the Proxmox API), `blackbox_exporter` (HTTP uptime checks), and an AdGuard metrics exporter
+- Docker Compose: Prometheus, Grafana, Loki, Alertmanager, `prometheus-pve-exporter` (agentless host + per-CT metrics via the Proxmox API), and `blackbox_exporter` (HTTP and DNS uptime checks)
 - In scope for metrics/uptime: Immich, FileBrowser, AdGuard, Actual Budget, and the host itself
 - Logs: the Docker-based LXCs (Immich, AdGuard, Actual Budget) ship container logs straight to Loki via a per-container Alloy sidecar (`loki.source.docker`); FileBrowser ships journald straight to Loki via a native Alloy install (`monitoring/alloy-native.alloy`/`.service`, standalone binary, no Docker). No central relay — every source pushes directly to Loki
   - The host itself is deliberately **not** in scope for log shipping — it's the bare Proxmox hypervisor, and installing anything extra directly on it (even a lightweight native binary) was ruled out; `check-storage.sh` remains its only monitoring
@@ -91,7 +106,7 @@ Tap **Dashboard Off** before connecting the Kindle over USB. The dashboard edito
 - Alerting goes to ntfy.sh via a webhook bridge, reusing the same `NTFY_TOPIC` convention as `proxmox/check-storage.env` — covers container/host-down, resource saturation, and failed HTTP checks. `check-storage.sh`'s own alerting and auto-remediation are separate and untouched
 - Metrics retained 30 days, logs 14 days — disk isn't the constraint (plenty of free space on the DAS), host RAM is; sized deliberately lean (~4GB available on the host) with hard per-sidecar memory limits
 - Grafana is internal only (Tailscale/LAN-only), same trust model as every other service here — no public exposure, no reverse proxy
-- `.env` is gitignored (contains a Proxmox API token, Grafana admin password, and AdGuard admin credentials) — see `.env.example` for template
+- `.env` is gitignored (contains a Proxmox API token and Grafana admin password) — see `.env.example` for template
 
 ## Usage
 

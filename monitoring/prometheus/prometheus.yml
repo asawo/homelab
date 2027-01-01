@@ -53,10 +53,6 @@ scrape_configs:
       - targets: ["192.168.8.209:9280"]
         labels: { lxc: actualbudget }
 
-  - job_name: adguard
-    static_configs:
-      - targets: ["adguard-exporter:9618"]
-
   # Synthetic HTTP checks against each in-scope service's web UI.
   # Verify hostnames/ports against README before first rollout.
   - job_name: blackbox-http
@@ -67,7 +63,7 @@ scrape_configs:
       - targets:
           - http://photos.home:2283 # immich
           - http://nas.home:8080 # filebrowser
-          - http://adguard.home:80 # adguard -- README says 3000, but the live container actually listens on 80; flag the doc drift separately
+          - http://router.home:3000/login.html # on the router; / redirects to the GL.iNet panel
           - http://budget.home:5006 # actualbudget
           - http://ha.home:80 # homeassistant
     relabel_configs:
@@ -87,7 +83,7 @@ scrape_configs:
       module: [dns_internal]
     static_configs:
       - targets:
-          - 192.168.8.207:53
+          - 192.168.8.1:53
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
