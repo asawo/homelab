@@ -1,6 +1,5 @@
 pve := "root@pve.lan"
 immich_ct := "101"
-stirling_ct := "103"
 filebrowser_ct := "105"
 adguard_ct := "107"
 monitoring_ct := "108"
@@ -31,7 +30,7 @@ check:
     echo "== shfmt =="
     git ls-files '*.sh' | xargs shfmt -d -i 2
     echo "== docker compose config =="
-    for dir in actualbudget adguard immich monitoring stirling-pdf; do
+    for dir in actualbudget adguard immich monitoring; do
         [ -f "$dir/docker-compose.yml" ] || continue
         created_env=0
         if [ -f "$dir/.env.example" ] && [ ! -f "$dir/.env" ]; then
@@ -51,7 +50,6 @@ ssh target="pve":
     case "{{ target }}" in
         pve)      ssh {{ pve }} ;;
         immich)   ssh -t {{ pve }} "pct enter {{ immich_ct }}" ;;
-        stirling)  ssh -t {{ pve }} "pct enter {{ stirling_ct }}" ;;
         filebrowser) ssh -t {{ pve }} "pct enter {{ filebrowser_ct }}" ;;
         adguard)  ssh -t {{ pve }} "pct enter {{ adguard_ct }}" ;;
         monitoring) ssh -t {{ pve }} "pct enter {{ monitoring_ct }}" ;;
@@ -112,9 +110,6 @@ diff:
     if [ -f immich/.env ]; then
         check_diff_env ".env" immich/.env "pct exec {{ immich_ct }} -- cat /opt/immich/.env"
     fi
-
-    echo "Stirling PDF"
-    check_diff "docker-compose.yml" "stirling-pdf/docker-compose.yml" "pct exec {{ stirling_ct }} -- cat /opt/stirling-pdf/docker-compose.yml"
 
     echo "AdGuard Home"
     check_diff "docker-compose.yml" "adguard/docker-compose.yml" "pct exec {{ adguard_ct }} -- cat /opt/adguard/docker-compose.yml"
@@ -182,7 +177,6 @@ pull:
     tmp=$(mktemp); ssh {{ pve }} "cat /usr/local/etc/check-storage.env" > "$tmp" 2>/dev/null && [ -s "$tmp" ] && mv "$tmp" proxmox/check-storage.env || { echo "  Skipped proxmox/check-storage.env (not found or unreachable) -- left unchanged"; rm -f "$tmp"; }
     ssh {{ pve }} "pct config {{ immich_ct }}" > proxmox/ct-101-immich.conf
 
-    ssh {{ pve }} "pct config {{ stirling_ct }}" > proxmox/ct-103-stirling.conf
     ssh {{ pve }} "pct config {{ filebrowser_ct }}" > proxmox/ct-105-filebrowser.conf
     ssh {{ pve }} "pct config {{ adguard_ct }}" > proxmox/ct-107-adguard.conf
     ssh {{ pve }} "pct config {{ actualbudget_ct }}" > proxmox/ct-109-actualbudget.conf
@@ -194,9 +188,6 @@ pull:
     ssh {{ pve }} "pct exec {{ immich_ct }} -- cat /opt/immich/hwaccel.ml.yml" > immich/hwaccel.ml.yml
     ssh {{ pve }} "pct exec {{ immich_ct }} -- cat /opt/immich/.env" > immich/.env
     ssh {{ pve }} "pct exec {{ immich_ct }} -- cat /opt/immich/alloy-config.alloy" > immich/alloy-config.alloy
-
-    echo "Pulling Stirling PDF configs..."
-    ssh {{ pve }} "pct exec {{ stirling_ct }} -- cat /opt/stirling-pdf/docker-compose.yml" > stirling-pdf/docker-compose.yml
 
     echo "Pulling AdGuard Home configs..."
     ssh {{ pve }} "pct exec {{ adguard_ct }} -- cat /opt/adguard/docker-compose.yml" > adguard/docker-compose.yml
@@ -279,15 +270,6 @@ push-pve:
     echo "  jobs.cfg"
     cat proxmox/jobs.cfg | ssh {{ pve }} "tee /etc/pve/jobs.cfg > /dev/null"
     echo "Done. Network changes need: just ssh pve, then 'ifreload -a'"
-
-# Push Stirling PDF configs to the host
-push-stirling:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    echo "Pushing Stirling PDF configs..."
-    echo "  docker-compose.yml"
-    cat stirling-pdf/docker-compose.yml | ssh {{ pve }} "pct exec {{ stirling_ct }} -- tee /opt/stirling-pdf/docker-compose.yml > /dev/null"
-    echo "Done. Restart with: just restart-stirling"
 
 # Push AdGuard Home configs to the host
 push-adguard:
@@ -395,10 +377,6 @@ restart-monitoring:
 restart-immich:
     ssh {{ pve }} "pct exec {{ immich_ct }} -- bash -c 'cd /opt/immich && docker compose down && docker compose up -d'"
 
-# Restart Stirling PDF on the host
-restart-stirling:
-    ssh {{ pve }} "pct exec {{ stirling_ct }} -- bash -c 'cd /opt/stirling-pdf && docker compose down && docker compose up -d'"
-
 # Restart AdGuard Home on the host
 restart-adguard:
     ssh {{ pve }} "pct exec {{ adguard_ct }} -- bash -c 'cd /opt/adguard && docker compose down && docker compose up -d'"
@@ -416,7 +394,6 @@ logs target="immich":
     #!/usr/bin/env bash
     case "{{ target }}" in
         immich)    ssh {{ pve }} "pct exec {{ immich_ct }} -- docker compose -f /opt/immich/docker-compose.yml logs -f --tail 100" ;;
-        stirling)  ssh {{ pve }} "pct exec {{ stirling_ct }} -- docker compose -f /opt/stirling-pdf/docker-compose.yml logs -f --tail 100" ;;
         filebrowser) ssh {{ pve }} "pct exec {{ filebrowser_ct }} -- journalctl -u filebrowser -f" ;;
         adguard)   ssh {{ pve }} "pct exec {{ adguard_ct }} -- docker compose -f /opt/adguard/docker-compose.yml logs -f --tail 100" ;;
         backup)    ssh {{ pve }} "tail -f /var/log/borg-backup.log" ;;
@@ -424,7 +401,7 @@ logs target="immich":
         monitoring) ssh {{ pve }} "pct exec {{ monitoring_ct }} -- docker compose -f /opt/monitoring/docker-compose.yml logs -f --tail 100" ;;
         actualbudget) ssh {{ pve }} "pct exec {{ actualbudget_ct }} -- docker compose -f /opt/actualbudget/docker-compose.yml logs -f --tail 100" ;;
         homeassistant) ssh {{ pve }} "qm guest exec {{ ha_vm }} --timeout 60 -- docker exec hassio_cli ha core logs --lines 100" | {{ ha_agent }} ;;
-        *)         echo "Unknown target: {{ target }} (try: immich, stirling, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)"; exit 1 ;;
+        *)         echo "Unknown target: {{ target }} (try: immich, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)"; exit 1 ;;
     esac
 
 # Show container and VM status
@@ -439,12 +416,12 @@ check-storage:
 update-tailscale:
     #!/usr/bin/env bash
     set -e
-    for ct in {{ immich_ct }} {{ stirling_ct }} {{ filebrowser_ct }} {{ actualbudget_ct }}; do
+    for ct in {{ immich_ct }} {{ filebrowser_ct }} {{ actualbudget_ct }}; do
         echo "=== CT $ct ==="
         ssh {{ pve }} "pct exec $ct -- bash -c 'apt-get update -qq && apt-get install --only-upgrade -y tailscale'"
     done
     echo "Done. Current versions:"
-    for ct in {{ immich_ct }} {{ stirling_ct }} {{ filebrowser_ct }} {{ actualbudget_ct }}; do
+    for ct in {{ immich_ct }} {{ filebrowser_ct }} {{ actualbudget_ct }}; do
         echo -n "CT $ct: "
         ssh {{ pve }} "pct exec $ct -- tailscale version | head -1"
     done

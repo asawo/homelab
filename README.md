@@ -10,7 +10,6 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 | adguard       | adguard.home    | DNS + ad blocking (LXC 107)               |
 | monitoring    | monitoring.home | Metrics, logs, uptime, alerting (LXC 108) |
 | immich        | photos.home     | Photo management (LXC 101)                |
-| stirling-pdf  | pdf.home        | PDF tools (LXC 103)                       |
 | filebrowser   | nas.home        | File browser (LXC 105)                    |
 | actualbudget  | budget.home     | Personal finance / budgeting (LXC 109)    |
 | homeassistant | ha.home         | Home automation (VM 111)                  |
@@ -31,12 +30,6 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 - Docker Compose with OpenVINO ML acceleration and GPU passthrough
 - `.env` is gitignored (contains DB password) — see `.env.example` for template
 - Built-in Prometheus metrics enabled (`IMMICH_TELEMETRY_INCLUDE=all`, ports 8081/8082 on the LAN, same trust model as every other exposed port here); cAdvisor + Alloy sidecars added for observability
-
-### Stirling PDF (CT 103)
-
-- Docker Compose running Stirling PDF for PDF manipulation tools
-- File storage at `/mnt/storage/files/NAS/stirling-pdf` on the DAS
-- cAdvisor + Alloy sidecars added for observability — its own `/actuator/prometheus` endpoint is Enterprise-license-gated, so this is container-stats-only
 
 ### FileBrowser Quantum (CT 105)
 
@@ -91,7 +84,7 @@ Tap **Dashboard Off** before connecting the Kindle over USB. The dashboard edito
 ### Monitoring (CT 108)
 
 - Docker Compose: Prometheus, Grafana, Loki, Alertmanager, `prometheus-pve-exporter` (agentless host + per-CT metrics via the Proxmox API), `blackbox_exporter` (HTTP uptime checks), and an AdGuard metrics exporter
-- In scope for metrics/uptime: Immich, FileBrowser, AdGuard, Actual Budget, and the host itself (Stirling PDF is on-demand and unmonitored)
+- In scope for metrics/uptime: Immich, FileBrowser, AdGuard, Actual Budget, and the host itself
 - Logs: the Docker-based LXCs (Immich, AdGuard, Actual Budget) ship container logs straight to Loki via a per-container Alloy sidecar (`loki.source.docker`); FileBrowser ships journald straight to Loki via a native Alloy install (`monitoring/alloy-native.alloy`/`.service`, standalone binary, no Docker). No central relay — every source pushes directly to Loki
   - The host itself is deliberately **not** in scope for log shipping — it's the bare Proxmox hypervisor, and installing anything extra directly on it (even a lightweight native binary) was ruled out; `check-storage.sh` remains its only monitoring
   - An earlier design used `systemd-journal-remote`/`-upload` (part of systemd itself, near-zero footprint) to fan the 4 journald-only sources into one shared receiver on CT 108. Abandoned after hitting an unresolved upstream `systemd-journal-remote`/`libmicrohttpd` chunked-transfer-encoding bug that corrupted the stream and crash-looped the client — see git history for the investigation
@@ -109,7 +102,6 @@ just pull              # Pull all configs from hosts
 just diff              # Show what differs between local and host
 just push-pve          # Push Proxmox configs (network, fstab, backup, crontab)
 just push-immich       # Push Immich configs to the host
-just push-stirling     # Push Stirling PDF docker-compose
 just push-adguard      # Push AdGuard Home docker-compose
 just push-filebrowser  # Push FileBrowser configs and restart service
 just push-monitoring   # Push monitoring stack to CT 108 + native Alloy config to FileBrowser
@@ -117,13 +109,12 @@ just push-actualbudget # Push Actual Budget docker-compose
 just push-homeassistant # Push HA configuration.yaml (config-checked, rolled back on failure)
 just install-kindle-renderer # Install the E-Ink Dashboard integration in HA
 just setup-kindle <url> # Copy the dashboard client to a Kindle mounted over USB
-just ssh [target]      # SSH into pve, immich, stirling, filebrowser, adguard, monitoring, or actualbudget
-just logs [target]     # Tail logs (immich, stirling, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)
+just ssh [target]      # SSH into pve, immich, filebrowser, adguard, monitoring, or actualbudget
+just logs [target]     # Tail logs (immich, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)
 just status            # Show container and VM status
 just check-storage     # Manually run the storage health check
 just update-tailscale  # Upgrade Tailscale on all LXCs that have it installed
 just restart-immich    # Restart the Immich docker stack
-just restart-stirling  # Restart the Stirling PDF container
 just restart-adguard   # Restart the AdGuard Home container
 just restart-monitoring # Restart the monitoring docker stack
 just restart-actualbudget # Restart the Actual Budget container
