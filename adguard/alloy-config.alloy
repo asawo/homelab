@@ -23,7 +23,7 @@ discovery.relabel "filtered" {
     action        = "drop"
   }
 
-  // Same container-label extraction as immich/stirling-pdf -- only
+  // Same container-label extraction as immich -- only
   // "adguardhome" survives the drop rule, but the label still matters since
   // Loki derives service_name from it, replacing "unknown_service".
   rule {
