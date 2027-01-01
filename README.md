@@ -61,6 +61,20 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 - `vmbr0` has multicast snooping disabled so mDNS/Matter discovery reaches the VM
 - Remote access via the Tailscale add-on (no subnet routes or exit node)
 
+### Raspberry Pi (monitoring, being rolled out)
+
+- Replaces CT 108 so that monitoring survives a Proxmox host outage; both run in parallel until cutover
+- Gatus (`:8080`): HTTP, ping and DNS checks plus backup results, alerting through ntfy.sh
+- Beszel (`:8090`): host, container and disk history. Alerts are set in its UI and stored in its database, not in this repo
+- `heartbeat.sh` pings Healthchecks.io every 5 minutes while both are healthy, so losing the Pi, power or internet also alerts
+- Uses public DNS and IP addresses instead of AdGuard and `*.home` names, so an AdGuard outage can't block alerts
+- First-time setup:
+  1. Flash 64-bit Raspberry Pi OS Lite with SSH enabled, and reserve a static IP
+  2. Run `ssh <user>@<pi-ip> 'sudo bash -s' < pi/setup.sh` and follow the steps it prints
+  3. Fill in `pi/.env`, then run `just push-pi` and `just restart-pi`
+  4. Create the Beszel admin account, choose Add System with `/beszel_socket/beszel.sock` as the host, put its key in `pi/.env` with `COMPOSE_PROFILES=agent`, then push and restart again
+- Set `PI_HOST` if the Pi isn't at `pi@192.168.8.210`
+
 ### Monitoring (CT 108)
 
 - Docker Compose: Prometheus, Grafana, Loki, Alertmanager, `prometheus-pve-exporter` (agentless host + per-CT metrics via the Proxmox API), `blackbox_exporter` (HTTP uptime checks), and an AdGuard metrics exporter
@@ -85,10 +99,13 @@ just push-immich       # Push Immich configs to the host
 just push-adguard      # Push AdGuard Home docker-compose
 just push-filebrowser  # Push FileBrowser configs and restart service
 just push-monitoring   # Push monitoring stack to CT 108 + native Alloy config to FileBrowser
+just push-pi           # Push Raspberry Pi monitoring configs
+just diff-pi           # Show what differs between local and the Raspberry Pi
+just restart-pi        # Apply pushed configs on the Raspberry Pi
 just push-actualbudget # Push Actual Budget docker-compose
 just push-homeassistant # Push HA configuration.yaml (config-checked, rolled back on failure)
-just ssh [target]      # SSH into pve, immich, filebrowser, adguard, monitoring, or actualbudget
-just logs [target]     # Tail logs (immich, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)
+just ssh [target]      # SSH into pve, immich, filebrowser, adguard, monitoring, pi, or actualbudget
+just logs [target]     # Tail logs (immich, filebrowser, adguard, backup, storage-check, monitoring, pi, actualbudget, homeassistant)
 just status            # Show container and VM status
 just check-storage     # Manually run the storage health check
 just update-tailscale  # Upgrade Tailscale on all LXCs that have it installed

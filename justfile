@@ -1,4 +1,5 @@
 pve := "root@pve.lan"
+pi := env("PI_HOST", "pi@192.168.8.210")
 immich_ct := "101"
 filebrowser_ct := "105"
 adguard_ct := "107"
@@ -30,7 +31,7 @@ check:
     echo "== shfmt =="
     git ls-files '*.sh' | xargs shfmt -d -i 2
     echo "== docker compose config =="
-    for dir in actualbudget adguard immich monitoring; do
+    for dir in actualbudget adguard immich monitoring pi; do
         [ -f "$dir/docker-compose.yml" ] || continue
         created_env=0
         if [ -f "$dir/.env.example" ] && [ ! -f "$dir/.env" ]; then
@@ -53,6 +54,7 @@ ssh target="pve":
         filebrowser) ssh -t {{ pve }} "pct enter {{ filebrowser_ct }}" ;;
         adguard)  ssh -t {{ pve }} "pct enter {{ adguard_ct }}" ;;
         monitoring) ssh -t {{ pve }} "pct enter {{ monitoring_ct }}" ;;
+        pi)       ssh -t {{ pi }} ;;
         actualbudget) ssh -t {{ pve }} "pct enter {{ actualbudget_ct }}" ;;
         *)      echo "Unknown target: {{ target }}"; exit 1 ;;
     esac
@@ -360,6 +362,38 @@ push-monitoring:
     echo "Restart native Alloy after a config change with: pct exec <ct> -- systemctl restart alloy"
     echo "First-time only on FileBrowser: run monitoring/setup-alloy-native.sh, then 'systemctl enable --now alloy'."
 
+# Push the monitoring stack to the Raspberry Pi
+push-pi:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "Pushing Raspberry Pi configs..."
+    for f in docker-compose.yml gatus/config.yaml heartbeat.sh; do
+        echo "  $f"
+        ssh {{ pi }} "cat > /opt/pi/$f" < "pi/$f"
+    done
+    ssh {{ pi }} "chmod 755 /opt/pi/heartbeat.sh"
+    if [ -f pi/.env ]; then
+        echo "  .env"
+        ssh {{ pi }} "umask 077 && cat > /opt/pi/.env" < pi/.env
+    fi
+    echo "Done. Restart with: just restart-pi"
+
+# Show what differs between local and the Raspberry Pi (.env values are not printed)
+diff-pi:
+    #!/usr/bin/env bash
+    rc=0
+    for f in docker-compose.yml gatus/config.yaml heartbeat.sh; do
+        ssh {{ pi }} "cat /opt/pi/$f" | diff -u --label "pi:$f" --label "local:$f" - "pi/$f" || rc=1
+    done
+    if [ -f pi/.env ]; then
+        ssh {{ pi }} "cat /opt/pi/.env" | cmp -s - pi/.env || { echo ".env differs"; rc=1; }
+    fi
+    exit $rc
+
+# Apply pushed configs on the Raspberry Pi
+restart-pi:
+    ssh {{ pi }} "cd /opt/pi && docker compose up -d --remove-orphans && docker compose restart gatus"
+
 # Restart the monitoring stack on CT 108
 restart-monitoring:
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- bash -c 'cd /opt/monitoring && docker compose down && docker compose up -d'"
@@ -387,12 +421,13 @@ logs target="immich":
         immich)    ssh {{ pve }} "pct exec {{ immich_ct }} -- docker compose -f /opt/immich/docker-compose.yml logs -f --tail 100" ;;
         filebrowser) ssh {{ pve }} "pct exec {{ filebrowser_ct }} -- journalctl -u filebrowser -f" ;;
         adguard)   ssh {{ pve }} "pct exec {{ adguard_ct }} -- docker compose -f /opt/adguard/docker-compose.yml logs -f --tail 100" ;;
+        pi)        ssh {{ pi }} "docker compose -f /opt/pi/docker-compose.yml logs -f --tail 100" ;;
         backup)    ssh {{ pve }} "tail -f /var/log/borg-backup.log" ;;
         storage-check) ssh {{ pve }} "tail -f /var/log/storage-check.log" ;;
         monitoring) ssh {{ pve }} "pct exec {{ monitoring_ct }} -- docker compose -f /opt/monitoring/docker-compose.yml logs -f --tail 100" ;;
         actualbudget) ssh {{ pve }} "pct exec {{ actualbudget_ct }} -- docker compose -f /opt/actualbudget/docker-compose.yml logs -f --tail 100" ;;
         homeassistant) ssh {{ pve }} "qm guest exec {{ ha_vm }} --timeout 60 -- docker exec hassio_cli ha core logs --lines 100" | {{ ha_agent }} ;;
-        *)         echo "Unknown target: {{ target }} (try: immich, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)"; exit 1 ;;
+        *)         echo "Unknown target: {{ target }} (try: immich, filebrowser, adguard, backup, storage-check, monitoring, pi, actualbudget, homeassistant)"; exit 1 ;;
     esac
 
 # Show container and VM status
