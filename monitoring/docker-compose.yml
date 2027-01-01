@@ -97,12 +97,11 @@ services:
     mem_limit: 150m
     restart: always
 
-  # Explicit `dns:` pointing straight at AdGuard (on the router) on this and the two exporters
-  # below -- this LXC's own resolv.conf points to Tailscale's 100.100.100.100,
+  # Explicit `dns:` pointing straight at AdGuard (on the router) on this and
+  # pve-exporter above -- this LXC's own resolv.conf points to Tailscale's 100.100.100.100,
   # which lives on the tailscale0 interface and isn't reachable from inside a
   # container's network namespace, so Docker falls back to guessing an
-  # external resolver (observed: one that doesn't know
-  # about *.home rewrites). See immich/docker-compose.yml's alloy service for
+  # external resolver that may not know about *.home rewrites. See immich/docker-compose.yml's alloy service for
   # the fuller writeup -- same bug, different containers: this one silently
   # made every blackbox probe report every *.home service as down.
   blackbox-exporter:
@@ -114,21 +113,6 @@ services:
       - ./blackbox/blackbox.yml:/etc/blackbox_exporter/config.yml:ro
     ports:
       - "9115:9115"
-    mem_limit: 50m
-    restart: always
-
-  # AdGuard has no built-in Prometheus endpoint; this hits its JSON API instead.
-  adguard-exporter:
-    container_name: monitoring_adguard_exporter
-    image: ghcr.io/henrywhitaker3/adguard-exporter:latest
-    dns:
-      - 192.168.8.1
-    environment:
-      ADGUARD_SERVERS: ${ADGUARD_URL}
-      ADGUARD_USERNAMES: ${ADGUARD_USERNAME}
-      ADGUARD_PASSWORDS: ${ADGUARD_PASSWORD}
-    ports:
-      - "9618:9618"
     mem_limit: 50m
     restart: always
 

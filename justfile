@@ -129,7 +129,6 @@ diff:
     check_diff "blackbox.yml" "monitoring/blackbox/blackbox.yml" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/blackbox/blackbox.yml"
     check_diff "datasources.yml" "monitoring/grafana/provisioning/datasources/datasources.yml" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/datasources/datasources.yml"
     check_diff "dashboards.yml" "monitoring/grafana/provisioning/dashboards/dashboards.yml" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/dashboards.yml"
-    check_diff "adguard.json" "monitoring/grafana/provisioning/dashboards/adguard.json" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/adguard.json"
     check_diff "fleet-overview.json" "monitoring/grafana/provisioning/dashboards/fleet-overview.json" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/fleet-overview.json"
     check_diff "uptime-status.json" "monitoring/grafana/provisioning/dashboards/uptime-status.json" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/uptime-status.json"
     check_diff "logs-overview.json" "monitoring/grafana/provisioning/dashboards/logs-overview.json" "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/logs-overview.json"
@@ -207,7 +206,6 @@ pull:
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/blackbox/blackbox.yml" > monitoring/blackbox/blackbox.yml
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/datasources/datasources.yml" > monitoring/grafana/provisioning/datasources/datasources.yml
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/dashboards.yml" > monitoring/grafana/provisioning/dashboards/dashboards.yml
-    ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/adguard.json" > monitoring/grafana/provisioning/dashboards/adguard.json
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/fleet-overview.json" > monitoring/grafana/provisioning/dashboards/fleet-overview.json
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/uptime-status.json" > monitoring/grafana/provisioning/dashboards/uptime-status.json
     ssh {{ pve }} "pct exec {{ monitoring_ct }} -- cat /opt/monitoring/grafana/provisioning/dashboards/logs-overview.json" > monitoring/grafana/provisioning/dashboards/logs-overview.json
@@ -352,7 +350,6 @@ push-monitoring:
         cat monitoring/.env | ssh {{ pve }} "pct exec {{ monitoring_ct }} -- tee /opt/monitoring/.env > /dev/null"
     fi
     echo "  grafana provisioning"
-    cat monitoring/grafana/provisioning/dashboards/adguard.json | ssh {{ pve }} "pct exec {{ monitoring_ct }} -- tee /opt/monitoring/grafana/provisioning/dashboards/adguard.json > /dev/null"
     cat monitoring/grafana/provisioning/dashboards/fleet-overview.json | ssh {{ pve }} "pct exec {{ monitoring_ct }} -- tee /opt/monitoring/grafana/provisioning/dashboards/fleet-overview.json > /dev/null"
     cat monitoring/grafana/provisioning/dashboards/uptime-status.json | ssh {{ pve }} "pct exec {{ monitoring_ct }} -- tee /opt/monitoring/grafana/provisioning/dashboards/uptime-status.json > /dev/null"
     cat monitoring/grafana/provisioning/dashboards/logs-overview.json | ssh {{ pve }} "pct exec {{ monitoring_ct }} -- tee /opt/monitoring/grafana/provisioning/dashboards/logs-overview.json > /dev/null"
