@@ -39,13 +39,12 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 
 ### AdGuard Home (router)
 
-- Runs on the GL.iNet Flint 2 (`192.168.8.1`), web UI at `http://router.home/adguard`. GL.iNet starts AdGuard with `--glinet`, which accepts only a router admin session: sign in at `http://router.home` first. AdGuard's own login has no effect. Resolver for the whole LAN and, through the router's Tailscale IP, the tailnet's only Global nameserver
+- Runs on the GL.iNet Flint 2 (`192.168.8.1`), web UI at `http://router.home/adguardhome/`. GL.iNet starts AdGuard with `--glinet`, which accepts only a router admin session: sign in at `http://router.home` first. AdGuard's own login has no effect. Resolver for the whole LAN and, through the router's Tailscale IP, the tailnet's only Global nameserver
 - Turned on in the GL.iNet panel with **AdGuard Home Handle Client Requests**, which sends LAN queries straight to AdGuard on port 3053 so it sees real client IPs
 - Config is `/etc/AdGuardHome/config.yaml` on the router, not tracked here (contains the admin password hash). It survived a firmware upgrade, but recheck DNS after each one
 - The router joins the tailnet with key expiry disabled and no subnet routes or exit node. GL.iNet changes the router's local domain from `lan` to the tailnet name while Tailscale is on, so `pve.lan` works only because of an AdGuard rewrite
 - Upstream DNS: Cloudflare + Quad9 (unfiltered) + Google over DoH, `parallel` mode, AdGuard's own unfiltered DoH as `fallback_dns` — moved off plain UDP/single-provider (Cloudflare-only, `load_balance`) after diagnosing recurring 20s UDP timeouts stalling queries
 - `router.home` must be in the router's admin allowlist (`uci add_list oui-httpd.main.allowed_host='router.home'; uci commit oui-httpd`)
-- `/adguard` is a redirect to GL.iNet's built-in `/adguardhome/` proxy, defined in `/etc/nginx/gl-conf.d/adguard-shortcut.conf` on the router and listed in `/etc/sysupgrade.conf` so firmware upgrades keep it
 - Rate limit is off, because AdGuard applies it per /24 and the whole LAN is one /24. The router's firewall keeps ports 53, 3000 and 3053 closed to the internet
 - No Grafana dashboard: `--glinet` also rejects the stats exporter's login, so use AdGuard's own UI for query stats. Logs are not shipped to Loki
 - CT 107 is the previous AdGuard host, kept as a rollback until it is retired
