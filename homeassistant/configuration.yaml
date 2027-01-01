@@ -6,6 +6,31 @@ frontend:
   themes: !include_dir_merge_named themes
 
 automation: !include automations.yaml
+# After a restart the Kindle dashboard is drawn before the forecast has been
+# fetched, and would stay that way until its next redraw 15 minutes later.
+automation kindle:
+  - id: kindle_dashboard_redraw_after_start
+    alias: Kindle dashboard redraw after start
+    triggers:
+      - trigger: homeassistant
+        event: start
+    actions:
+      - repeat:
+          sequence:
+            - delay: 5
+            - action: weather.get_forecasts
+              continue_on_error: true
+              target:
+                entity_id: weather.open_meteo
+              data:
+                type: daily
+              response_variable: daily
+          until: >-
+            {{ repeat.index >= 180
+               or ((daily | default({}, true)).get('weather.open_meteo') or {}).get('forecast', []) | length > 0 }}
+      - action: homeassistant.reload_config_entry
+        data:
+          entry_id: "{{ config_entry_id(integration_entities('eink_dashboard') | first) }}"
 script: !include scripts.yaml
 scene: !include scenes.yaml
 
@@ -31,8 +56,74 @@ rest_command:
     url: http://192.168.8.134/api/notifications
     method: post
     timeout: 5
+  open_meteo_forecast:
+    url: >-
+      https://api.open-meteo.com/v1/forecast?latitude={{ state_attr('zone.home', 'latitude') }}&longitude={{ state_attr('zone.home', 'longitude') }}&timezone=Asia%2FTokyo&forecast_days=7&current=temperature_2m,relative_humidity_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,pressure_msl,cloud_cover&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum
+    timeout: 15
 
 template:
+  # The built-in open_meteo integration counts days in UTC, so Tokyo's daily
+  # highs and lows would cover 09:00 to 09:00. This asks for local days instead.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: event
+        event_type: event_template_reloaded
+      - trigger: time_pattern
+        minutes: /15
+    actions:
+      - action: rest_command.open_meteo_forecast
+        response_variable: om
+    weather:
+      - name: Open-Meteo
+        unique_id: open_meteo_tokyo_days
+        # Keeps the last good values. A condition under actions wouldn't stop the update.
+        conditions: "{{ om is defined and om.status == 200 }}"
+        attribution: Weather data by Open-Meteo.com
+        attributes:
+          # Shown on the Kindle, so an outage is visible as an old time
+          last_fetched: "{{ now().isoformat() }}"
+        temperature_unit: °C
+        pressure_unit: hPa
+        wind_speed_unit: km/h
+        precipitation_unit: mm
+        temperature: "{{ om.content.current.temperature_2m }}"
+        humidity: "{{ om.content.current.relative_humidity_2m }}"
+        pressure: "{{ om.content.current.pressure_msl }}"
+        cloud_coverage: "{{ om.content.current.cloud_cover }}"
+        wind_speed: "{{ om.content.current.wind_speed_10m }}"
+        wind_bearing: "{{ om.content.current.wind_direction_10m }}"
+        # WMO weather codes: https://open-meteo.com/en/docs
+        condition: >-
+          {% set c = om.content.current.weather_code | int %}
+          {% if c <= 1 %}{{ 'sunny' if om.content.current.is_day else 'clear-night' }}
+          {% elif c == 2 %}partlycloudy
+          {% elif c == 3 %}cloudy
+          {% elif c in [45, 48] %}fog
+          {% elif c in [56, 57, 66, 67] %}snowy-rainy
+          {% elif c in [65, 82] %}pouring
+          {% elif c in [71, 73, 75, 77, 85, 86] %}snowy
+          {% elif c >= 95 %}lightning-rainy
+          {% else %}rainy{% endif %}
+        forecast_daily: >-
+          {% set d = om.content.daily %}
+          {% set ns = namespace(days=[]) %}
+          {% for day in d.time %}
+            {% set i = loop.index0 %}
+            {% set c = d.weather_code[i] | int %}
+            {% set cond = 'sunny' if c <= 1 else 'partlycloudy' if c == 2 else 'cloudy' if c == 3
+              else 'fog' if c in [45, 48] else 'snowy-rainy' if c in [56, 57, 66, 67]
+              else 'pouring' if c in [65, 82] else 'snowy' if c in [71, 73, 75, 77, 85, 86]
+              else 'lightning-rainy' if c >= 95 else 'rainy' %}
+            {% set ns.days = ns.days + [{
+              'datetime': day ~ 'T12:00:00+09:00',
+              'condition': cond,
+              'temperature': d.temperature_2m_max[i],
+              'templow': d.temperature_2m_min[i],
+              'precipitation': d.precipitation_sum[i]
+            }] %}
+          {% endfor %}
+          {{ ns.days }}
   - binary_sensor:
       - name: Baby monitor
         unique_id: baby_monitor_connectivity

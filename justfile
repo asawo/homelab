@@ -323,6 +323,15 @@ push-homeassistant:
     fi
     echo "Done. Restart with: just restart-homeassistant"
 
+# Install the E-Ink Dashboard integration in Home Assistant (pinned version, checksum verified)
+install-kindle-renderer:
+    cat kindle/install-renderer.sh | ssh {{ pve }} "qm guest exec {{ ha_vm }} --timeout 120 --pass-stdin 1 -- docker exec -i homeassistant sh" | {{ ha_agent }}
+    @echo "Done. Restart with: just restart-homeassistant"
+
+# Copy the dashboard client to a Kindle mounted over USB
+setup-kindle image_url mount="/Volumes/Kindle":
+    kindle/setup.sh "{{ image_url }}" "{{ mount }}"
+
 # Push monitoring stack to CT 108 + native Alloy config to FileBrowser
 push-monitoring:
     #!/usr/bin/env bash
