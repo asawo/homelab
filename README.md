@@ -68,6 +68,26 @@ Configuration files for my homelab services running on Proxmox VE 9.1.
 - `vmbr0` has multicast snooping disabled so mDNS/Matter discovery reaches the VM
 - Remote access via the Tailscale add-on (no subnet routes or exit node)
 
+### Kindle weather dashboard
+
+- Jailbroken Kindle Paperwhite (11th gen, firmware 5.18.6) showing a weather image rendered by Home Assistant
+- Rendered by [hass-eink-dashboard](https://github.com/cryptomilk/hass-eink-dashboard), which needs no headless browser (the HA VM doesn't have the RAM for one)
+- Fetched by [kndl-online-screensaver](https://codeberg.org/cryptomilk/kndl-online-screensaver) hourly, or every 3 hours from midnight to 6am. Its README asks for KUAL and the `linkss` hack; neither is needed here
+- Weather comes from Open-Meteo through `rest_command` and a template entity in `homeassistant/configuration.yaml`. HA's built-in Open-Meteo integration counts days in UTC, which shifts daily highs and lows in Japan
+- The image URL needs no login, so keep anything sensitive off the dashboard
+
+To reinstall:
+
+1. `just push-homeassistant`, `just install-kindle-renderer`, then `just restart-homeassistant`
+2. In HA, set the units of `weather.open_meteo` to °C and mm (only needed if HA uses US units)
+3. Add the E-Ink Dashboard integration: Custom, 1236 × 1648, 300 PPI, portrait, pull only, 900 second interval
+4. Fill in the placeholders in `kindle/layout.js` and paste it into the browser console on the HA page
+5. Plug in the Kindle and run `just setup-kindle http://<ha-ip>/api/eink_dashboard/<entry-id>/image.png`
+6. Eject it, tap **Dashboard On** in the library, and put it to sleep
+7. Add `kindle/low-battery-automation.yaml` as an automation in HA
+
+Tap **Dashboard Off** before connecting the Kindle over USB. The dashboard editor's preview shows raw templates; use **Show rendered image** instead.
+
 ### Monitoring (CT 108)
 
 - Docker Compose: Prometheus, Grafana, Loki, Alertmanager, `prometheus-pve-exporter` (agentless host + per-CT metrics via the Proxmox API), `blackbox_exporter` (HTTP uptime checks), and an AdGuard metrics exporter
@@ -95,6 +115,8 @@ just push-filebrowser  # Push FileBrowser configs and restart service
 just push-monitoring   # Push monitoring stack to CT 108 + native Alloy config to FileBrowser
 just push-actualbudget # Push Actual Budget docker-compose
 just push-homeassistant # Push HA configuration.yaml (config-checked, rolled back on failure)
+just install-kindle-renderer # Install the E-Ink Dashboard integration in HA
+just setup-kindle <url> # Copy the dashboard client to a Kindle mounted over USB
 just ssh [target]      # SSH into pve, immich, stirling, filebrowser, adguard, monitoring, or actualbudget
 just logs [target]     # Tail logs (immich, stirling, filebrowser, adguard, backup, storage-check, monitoring, actualbudget, homeassistant)
 just status            # Show container and VM status

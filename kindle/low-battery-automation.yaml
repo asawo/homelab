@@ -1,0 +1,14 @@
+# Home Assistant automation. Lives in HA (UI-managed), copied here for reinstalls.
+alias: Kindle dashboard low battery
+description: Notifies when the Kindle weather dashboard drops below 20%
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.YOUR_KINDLE_BATTERY
+    below: 20
+conditions: []
+actions:
+  - action: notify.mobile_app_YOUR_PHONE
+    data:
+      title: Kindle battery low
+      message: "The Kindle dashboard is at {{ states('sensor.YOUR_KINDLE_BATTERY') }}%. Time to charge it."
+mode: single
