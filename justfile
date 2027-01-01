@@ -368,7 +368,7 @@ push-monitoring:
 
 # Restart the monitoring stack on CT 108
 restart-monitoring:
-    ssh {{ pve }} "pct exec {{ monitoring_ct }} -- bash -c 'cd /opt/monitoring && docker compose down && docker compose up -d'"
+    ssh {{ pve }} "pct exec {{ monitoring_ct }} -- bash -c 'cd /opt/monitoring && docker compose down --remove-orphans && docker compose up -d'"
 
 # Restart Immich stack on the host
 restart-immich:
