@@ -258,7 +258,7 @@
               "id": "byNames",
               "options": {
                 "mode": "exclude",
-                "names": ["http://adguard.home:3000"],
+                "names": ["http://adguard.home:3000/login.html"],
                 "prefix": "All except:",
                 "readOnly": true
               }
